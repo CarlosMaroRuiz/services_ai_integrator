@@ -23,6 +23,7 @@ from .core.middleware.middleware_config import RateLimiterConfig
 from .storage.rate_limiter_store import RateLimiterStore
 from .routes.enrichment_routes import router as enrichment_router
 from .utils.error_handlers import ErrorHandlers
+from .core.manager.job_manager import JobManager
 
 
 # Configurar logging
@@ -92,6 +93,14 @@ def create_app() -> FastAPI:
         logger.info(f"Iniciando {settings.SERVICE_NAME} v{settings.SERVICE_VERSION}")
         logger.info(f"DEBUG: {settings.DEBUG}")
         logger.info(f"Memory type: {settings.MEMORY_TYPE}")
+
+        # Inicializar JobManager para conectar Redis
+        try:
+            logger.info("Inicializando JobManager y conectando a Redis...")
+            job_manager = JobManager()
+            logger.info("JobManager inicializado correctamente")
+        except Exception as e:
+            logger.warning(f"Error inicializando JobManager: {e}")
 
     @app.on_event("shutdown")
     async def shutdown_event():

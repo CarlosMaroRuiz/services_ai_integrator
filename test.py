@@ -1,49 +1,82 @@
-import httpx
-import asyncio
-import logging
+import subprocess
+import os
+import sys
 
-# Configuración idéntica a tu Orchestrator
-URL = "http://127.0.0.1:8004/api/v1/chat/query"
+# Rango de puertos
+START_PORT = 8000
+END_PORT = 8006
 
-async def test_connection():
-    print(f"[*] Probando conexión directa a: {URL}")
+def obtener_pids_puerto(port):
+    """
+    Usa netstat para buscar el PID (Process ID) que ocupa un puerto.
+    """
+    pids = set()
+    try:
+        # Ejecuta netstat filtrando por el puerto
+        # -a: Muestra todas las conexiones
+        # -n: Muestra direcciones y puertos en formato numérico
+        # -o: Muestra el PID dueño del proceso
+        cmd = f'netstat -ano | findstr :{port}'
+        
+        # Ejecutamos el comando ocultando la ventana
+        process = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        stdout, stderr = process.communicate()
+        
+        salida = stdout.decode('utf-8', errors='ignore').strip()
+        
+        if not salida:
+            return pids
+
+        # Parsear la salida de netstat línea por línea
+        # Ejemplo de línea: "  TCP    127.0.0.1:8000    0.0.0.0:0    LISTENING    12345"
+        for linea in salida.split('\n'):
+            partes = linea.split()
+            # El PID es usualmente el último elemento en netstat -ano
+            if len(partes) >= 5:
+                # Verificamos que el puerto coincida exactamente para evitar falsos positivos
+                # (ej: evitar matar puerto 18000 si buscamos 8000)
+                direccion_local = partes[1]
+                if f":{port}" in direccion_local:
+                    pid = partes[-1]
+                    if pid.isdigit() and pid != '0': # '0' es System Idle
+                        pids.add(pid)
+                        
+    except Exception as e:
+        print(f"❌ Error buscando en puerto {port}: {e}")
+        
+    return pids
+
+def matar_proceso(pid):
+    """
+    Usa taskkill para forzar el cierre del proceso por PID.
+    """
+    try:
+        print(f"   🔪 Matando proceso con PID: {pid}...")
+        # /F = Forzar, /T = Terminar procesos hijos (Tree)
+        cmd = f"taskkill /F /PID {pid} /T"
+        subprocess.run(cmd, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print(f"      ✅ PID {pid} eliminado.")
+    except Exception as e:
+        print(f"      ❌ No se pudo matar PID {pid}: {e}")
+
+def limpiar_puertos():
+    print(f"🛡️  Iniciando limpieza de puertos {START_PORT} - {END_PORT} en Windows...\n")
     
-    # Payload de prueba falso
-    payload = {
-        "session_id": "test-session-001",
-        "query": "Hola mundo",
-        "top_k": 3,
-        "threshold": 0.5
-    }
+    total_liberados = 0
+    
+    for port in range(START_PORT, END_PORT + 1):
+        print(f"🔍 Escaneando puerto {port}...")
+        pids = obtener_pids_puerto(port)
+        
+        if not pids:
+            print(f"   🆗 Puerto {port} libre.")
+        else:
+            for pid in pids:
+                matar_proceso(pid)
+                total_liberados += 1
 
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        try:
-            # 1. Probar Health Check primero (para ver si el servidor vive)
-            health_url = "http://127.0.0.1:8004/api/v1/health"
-            print(f"[*] Verificando Health en {health_url}...")
-            health = await client.get(health_url)
-            print(f"    Status Health: {health.status_code} {health.text}")
-
-            # 2. Probar el Endpoint problemático
-            print(f"[*] Enviando POST a {URL}...")
-            resp = await client.post(URL, json=payload)
-            
-            if resp.status_code == 200:
-                print("[SUCCESS] ✅ El endpoint funciona correctamente.")
-                print("Respuesta:", resp.json())
-            elif resp.status_code == 404:
-                print("[ERROR] ❌ 404 Not Found.")
-                print("El servidor corre, pero no encuentra la ruta.")
-                print("Verifica que 'uvicorn' se haya reiniciado después de guardar main.py.")
-            elif resp.status_code == 422:
-                print("[INFO] ⚠️ 422 Validation Error.")
-                print("¡Buenas noticias! La ruta EXISTE, pero los datos enviados están mal.")
-            else:
-                print(f"[ERROR] Status inesperado: {resp.status_code}")
-                print(resp.text)
-
-        except httpx.ConnectError:
-            print("[FATAL] ⛔ No se pudo conectar a 127.0.0.1:8004. ¿El servicio está apagado?")
+    print("-" * 30)
+    print(f"✨ Proceso terminado. Total de procesos eliminados: {total_liberados}")
 
 if __name__ == "__main__":
-    asyncio.run(test_connection())
+    limpiar_puertos()

@@ -19,27 +19,29 @@ class RateLimiter:
         self._last_search: Dict[str, datetime] = {}
         self._lock = asyncio.Lock()
     
-    async def check_and_record(self, user_id: str) -> tuple[bool, Optional[str]]:
+    async def check_and_record(self, user_id: str, use_cache: bool = False) -> tuple[bool, Optional[str]]:
         """
         Check if user can perform a search and record it.
-        
+
         Args:
             user_id: User identifier
-            
+            use_cache: If True, allows search using cached results without cooldown
+
         Returns:
             Tuple of (allowed: bool, error_message: Optional[str])
         """
         async with self._lock:
             now = datetime.now()
-            
-            # 1. Check cooldown
-            if user_id in self._last_search:
+
+            # 1. Check cooldown (skip if using cache)
+            if not use_cache and user_id in self._last_search:
                 time_since_last = now - self._last_search[user_id]
                 cooldown_remaining = timedelta(minutes=self.COOLDOWN_MINUTES) - time_since_last
-                
+
                 if cooldown_remaining.total_seconds() > 0:
                     minutes_left = int(cooldown_remaining.total_seconds() / 60) + 1
-                    return False, f"Cooldown activo. Espera {minutes_left} minuto(s)."
+                    # Permite búsqueda en caché sin contar el cooldown
+                    return True, f"cache_only"  # Señal especial para usar solo caché
             
             # 2. Check daily rate limit
             # Clean old searches (older than 24 hours)

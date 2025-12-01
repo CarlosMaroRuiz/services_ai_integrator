@@ -30,7 +30,7 @@ class ServiceOrchestrator:
     async def _get_http_client(self):
         """Get or create HTTP client"""
         if self.http_client is None:
-            self.http_client = httpx.AsyncClient(timeout=60.0)  # Increased to 60s for large files
+            self.http_client = httpx.AsyncClient(timeout=300.0)  # Increased to 300s for large files
         return self.http_client
 
     async def check_services_health(self) -> Dict[str, str]:

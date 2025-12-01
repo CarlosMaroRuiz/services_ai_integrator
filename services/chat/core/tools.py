@@ -46,18 +46,41 @@ class WebSearchTool(BaseTool):
     async def _arun(self, query: str) -> str:
         try:
             async with httpx.AsyncClient(timeout=60.0) as client:
+                # Primero intenta búsqueda normal
                 response = await client.post(
                     f"{self.enrichment_url}/search",
                     json={"query": query}
                 )
-                
+
                 if response.status_code == 200:
                     data = response.json()
-                    # Format results for the LLM
+
+                    # Verificar si hay error de cooldown
+                    if "error" in data and "Cooldown" in data["error"]:
+                        # Intenta búsqueda en caché sin cooldown
+                        import json
+                        cache_response = await client.post(
+                            f"{self.enrichment_url}/search",
+                            json={"query": query, "use_cache_only": True}
+                        )
+
+                        if cache_response.status_code == 200:
+                            cache_data = cache_response.json()
+                            if "results" in cache_data and cache_data["results"]:
+                                results_text = f"Búsqueda en caché para '{query}' (hay cooldown activo, espera 5 minutos para búsqueda web completa):\n\n"
+                                for item in cache_data["results"][:3]:
+                                    title = item.get("title", "Sin título")
+                                    snippet = item.get("snippet", "Sin descripción")
+                                    link = item.get("link", "")
+                                    results_text += f"- {title}: {snippet} ({link})\n"
+                                return results_text
+
+                        # Si no hay resultados en caché, informar al usuario
+                        return f"⏳ Búsqueda web en cooldown (espera 5 minutos). Sin resultados en caché disponibles. Basaré mi respuesta en conocimiento disponible."
+
+                    # Formato normal de resultados
                     results_text = f"Resultados de búsqueda web para '{query}':\n\n"
-                    
-                    # Assuming enrichment returns a list of results or similar structure
-                    # Adjust based on actual enrichment response structure
+
                     if "results" in data:
                         for item in data["results"][:3]: # Limit to top 3
                             title = item.get("title", "Sin título")

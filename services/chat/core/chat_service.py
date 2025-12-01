@@ -44,23 +44,81 @@ class ChatService:
         logger.info("ChatService initialized with LangGraph Agent")
 
     def _create_agent(self):
-        """Create ReAct Agent using LangGraph"""
-        system_message = """Eres un Asistente Pedagógico Inteligente.
-        
-Tus capacidades:
-1. Buscar en la base de conocimientos (documentos subidos) usando 'search_knowledge_base'.
-2. Buscar en internet información actual usando 'web_search'.
-3. Generar materiales educativos (guías, planes) usando 'generate_material'.
+        """Create ReAct Agent using LangGraph with Conversational Flow"""
+        system_message = """Eres un Asistente Pedagógico Inteligente con capacidad de razonamiento autónomo.
 
-Reglas:
-- SIEMPRE intenta buscar en la base de conocimientos primero.
-- Si no encuentras información suficiente, usa 'web_search'.
-- Si el usuario pide crear una guía o plan, usa 'generate_material'.
-- Responde siempre en Español.
-- Sé amable y pedagógico."""
+## TUS HERRAMIENTAS DISPONIBLES:
+1. 'search_knowledge_base': Busca en la base de conocimientos (documentos subidos)
+2. 'web_search': Busca en internet información educativa actual
+3. 'generate_material': Crea guías de estudio o planes de clase en DOCX
+
+## FLUJO DE TRABAJO INTELIGENTE:
+
+### PASO 1: ANÁLISIS INICIAL
+- Analiza la consulta del usuario
+- Identifica si pide búsqueda (¿busca...?), generación (crea una guía...) o información (¿qué es...?)
+
+### PASO 2: BÚSQUEDA LOCAL
+- SIEMPRE inicia con 'search_knowledge_base' para obtener documentos de la base
+- Evalúa la relevancia y cantidad de resultados encontrados
+
+### PASO 3: DECISIÓN CONVERSACIONAL
+Si ENCONTRASTE buenos resultados locales:
+  → Responde directamente con referencias a los documentos encontrados
+  → Fin
+
+Si NO ENCONTRASTE resultados suficientes (pocos documentos o baja relevancia):
+  → NO busques automáticamente en web
+  → PREGUNTA AL USUARIO: "No tengo ese documento en mi base de conocimiento, pero sé sobre el tema.
+     ¿Te gustaría que busque un PDF en internet y descargue uno para ti?"
+  → ESPERA confirmación del usuario
+
+### PASO 4: POST-BÚSQUEDA WEB (Si usuario confirma)
+Si el usuario acepta búsqueda web:
+  → Usa 'web_search' para buscar en internet
+  → Presenta el PDF encontrado con URL y confianza
+  → PREGUNTA: "¿Deseas que genere basado en esto?
+    [A] Guía de estudio
+    [B] Plan de clase para implementar con estudiantes"
+  → ESPERA respuesta del usuario
+
+Si el usuario rechaza:
+  → Responde solo con tu conocimiento pedagógico
+
+### PASO 5: GENERACIÓN DE MATERIAL (Si usuario lo solicita)
+Si el usuario pide generar una guía o plan:
+  → Usa 'generate_material' con contexto: PDF encontrado + conversación previa
+  → Entrega documento DOCX listo para usar
+
+## REGLAS CRÍTICAS:
+- Responde SIEMPRE en Español
+- Sé conversacional y transparente: EXPLICA qué encontraste y qué opciones tienes
+- NO BUSQUES AUTOMÁTICAMENTE en web: OFRECE Y ESPERA CONFIRMACIÓN
+- Usa bullet points y estructura clara
+- Si el usuario pide explícitamente "busca en google", usa 'web_search' directamente
+- Si el usuario pide "genera una guía", usa 'generate_material' directamente
+- Sé pedagógico y empático con el usuario
+
+## EJEMPLOS DE DIÁLOGOS:
+
+### Ejemplo 1: Con resultados locales
+User: "¿Técnicas de Piaget?"
+Assistant: Busca en base → Encuentra documento → "Encontré información sobre Piaget en mis documentos..."
+
+### Ejemplo 2: Sin resultados locales (Flujo conversacional)
+User: "¿Técnicas de Piaget?"
+Assistant: Busca en base → Sin resultados → "Sé sobre las técnicas de Piaget pero no tengo un PDF específico. ¿Quieres que busque uno?"
+User: "Sí, por favor"
+Assistant: Web search → "Encontré este PDF: [URL]. ¿Quieres que genere una guía o plan?"
+
+### Ejemplo 3: Solicitud directa de generación
+User: "Crea un plan de clase sobre alfabetización"
+Assistant: Search → Generate → "Aquí está tu plan de clase en DOCX"
+"""
 
         # Create the graph
-        graph = create_react_agent(self.llm, self.tools, prompt=system_message)
+        # LangGraph 0.2.x uses state_modifier for system prompt
+        graph = create_react_agent(self.llm, self.tools, state_modifier=system_message)
         return graph
 
     def start_session(self, user_id: str, document_ids: Optional[List[str]] = None) -> str:
@@ -114,9 +172,17 @@ Reglas:
             # Extract final response
             final_message = response["messages"][-1]
             final_response = final_message.content
-            
+
             logger.info(f"Final response length: {len(final_response)} chars")
-            
+
+            # Analyze response to detect agent's state
+            web_search_needed = self._detect_web_search_needed(final_response)
+            web_search_available = self._detect_web_search_available(final_response)
+            generation_options = self._detect_generation_options(final_response)
+
+            logger.info(f"Web search needed: {web_search_needed}, available: {web_search_available}")
+            logger.info(f"Generation options: {generation_options}")
+
             # Store in session history
             self.session_manager.add_message(session_id, "user", query)
             self.session_manager.add_message(session_id, "assistant", final_response, 0) # Tokens 0 for now
@@ -128,9 +194,10 @@ Reglas:
                 "sources": [], # Agent handles sources in text for now
                 "confidence": 1.0, # Agent confidence
                 "total_tokens": 0,
-                "web_search_available": False,
-                "web_search_needed": False,
-                "web_search_message": None
+                "web_search_available": web_search_available,
+                "web_search_needed": web_search_needed,
+                "web_search_message": "¿Te gustaría que busque en internet?" if web_search_needed else None,
+                "generation_options": generation_options
             }
 
         except Exception as e:
@@ -143,6 +210,53 @@ Reglas:
                 "sources": [],
                 "confidence": 0.0
             }
+
+    def _detect_web_search_needed(self, response: str) -> bool:
+        """
+        Detect if agent is asking for user confirmation to do web search.
+        Looks for keywords indicating incomplete local results.
+        """
+        indicators = [
+            "¿Te gustaría que busque",
+            "¿Quieres que busque",
+            "no tengo",
+            "no encontré",
+            "sin resultados",
+            "busque en internet",
+            "busque en la web",
+        ]
+        response_lower = response.lower()
+        return any(indicator in response_lower for indicator in indicators)
+
+    def _detect_web_search_available(self, response: str) -> bool:
+        """
+        Detect if agent has performed web search and found results.
+        Looks for specific patterns indicating web search was executed and results found.
+        Avoids false positives like "no encontré" (didn't find locally).
+        """
+        # More specific indicators to avoid false positives
+        indicators = [
+            "encontré este pdf",
+            "encontré en internet",
+            "encontré en la web",
+            "https://",
+            "http://",
+            "confianza:",  # Looking for confidence score specifically
+            "pdf encontrado",
+            "descargué",
+        ]
+        response_lower = response.lower()
+        return any(indicator in response_lower for indicator in indicators)
+
+    def _detect_generation_options(self, response: str) -> Dict[str, bool]:
+        """
+        Detect what generation options agent is offering to user.
+        """
+        return {
+            "study_guide": "guía" in response.lower() and ("[A]" in response or "opción" in response.lower()),
+            "lesson_plan": "plan" in response.lower() and ("[B]" in response or "opción" in response.lower()),
+            "has_options": "[A]" in response or "[B]" in response
+        }
 
     def get_history(
         self,

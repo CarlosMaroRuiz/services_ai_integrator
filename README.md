@@ -50,14 +50,18 @@ La Plataforma Educativa Inteligente es un sistema que permite a docentes y educa
 - Gestión de múltiples formatos (PDF, DOCX, imágenes con OCR)
 - Soporte para documentos extensos con chunking inteligente
 
-### Asistente Pedagógico Inteligente (Agente ReAct)
+### Asistente Pedagógico Inteligente (Agente ReAct Conversacional)
 
-- **Razonamiento autónomo** mediante LangGraph ReAct Agent
-- **Uso inteligente de herramientas**: Decide cuándo buscar localmente, en web, o generar materiales
+- **Razonamiento autónomo** mediante LangGraph ReAct Agent con patrón Thinking-Acting-Observing
+- **Uso inteligente y explícito de herramientas**:
+  - Detecta cuándo los resultados locales son insuficientes
+  - Ofrece opciones al usuario: "¿Buscar en web?" vs "Responder solo con conocimiento"
+  - Usuario toma decisión informada sobre qué herramientas usar
+- **Generación bajo demanda**: Crea guías de estudio y planes de clase personalizados
 - Consultas en lenguaje natural con comprensión contextual
 - Respuestas con referencias exactas a fuentes y documentos
-- Historial conversacional con memoria de contexto
-- Integración de DeepSeek como motor de razonamiento
+- Historial conversacional con memoria de contexto multi-turno
+- Integración de DeepSeek como motor de razonamiento pedagógico
 
 ### Generación Automática de Materiales
 
@@ -100,7 +104,7 @@ La Plataforma Educativa Inteligente es un sistema que permite a docentes y educa
 | Componente | Estado | Progreso | Detalles |
 |-----------|--------|----------|---------|
 | **Ingesta de Documentos** | ✅ Operativo | 100% | Extracción de PDF, DOCX, OCR. Chunking y embeddings funcionando |
-| **Chat Agéntico (ReAct)** | ✅ Operativo | 100% | Agente LangGraph con razonamiento autónomo y uso de herramientas |
+| **Chat Agéntico (ReAct)** | ✅ Operativo | 100% | Agente LangGraph con razonamiento autónomo, ofrecimiento inteligente de herramientas, y generación de materiales bajo demanda |
 | **Web Search Interactivo** | ✅ Operativo | 100% | Confirmación de usuario, descarga PDF, re-ingesta automática |
 | **Generación de Materiales** | ✅ Operativo | 100% | Guías de estudio y planes de clase en DOCX |
 | **Clasificación ML (KMeans)** | ✅ Operativo | 100% | Clustering automático de documentos por temática |
@@ -184,12 +188,15 @@ CORE IA (FastAPI Orquestador)
 |     - KeyBERT para extracción de keywords
 |     - Asignación de categorías y etiquetas
 |
-+---> Servicio de Chat (Agente ReAct)
++---> Servicio de Chat (Agente ReAct Conversacional)
 |     - LangGraph ReAct Agent con razonamiento autónomo
+|     - Detección inteligente de resultados insuficientes
+|     - Ofrecimiento explícito de herramientas al usuario
 |     - Herramientas: RAG, Web Search, Generación de Materiales
-|     - Búsqueda semántica en pgvector
+|     - Búsqueda semántica en pgvector con scoring de relevancia
 |     - Integración con DeepSeek como motor de razonamiento
-|     - Memoria conversacional con contexto
+|     - Memoria conversacional con contexto multi-turno
+|     - Generación de documentos DOCX bajo demanda
 |
 +---> Servicio de Enriquecimiento Web
      - Búsqueda en múltiples motores
@@ -725,19 +732,82 @@ Asistente pedagógico inteligente con capacidad de **razonamiento autónomo** y 
   - `WebSearchTool`: Búsqueda en internet vía Enrichment Service
   - `GenerateMaterialTool`: Creación de guías/planes vía Generation Service
 
-**Flujo de Razonamiento:**
+**Flujo de Razonamiento ReAct:**
 1. Recepción de consulta del usuario
-2. **Agente analiza** la consulta y decide estrategia óptima
-3. **Pensamiento**: "¿Necesito buscar localmente? ¿O en la web? ¿O generar material?"
-4. **Acción**: Usa herramienta(s) apropiada(s) de forma autónoma
-5. **Observación**: Procesa resultados de las herramientas
-6. **Respuesta**: Genera respuesta final contextualizada
-7. Almacenamiento en memoria conversacional
+2. **Pensamiento**: Agente analiza la consulta y decide estrategia óptima
+3. **Acción**: Ejecuta búsqueda local con `SearchKnowledgeBaseTool`
+4. **Observación**: Evalúa resultados (relevancia, cantidad, cobertura)
+5. **Decisión**:
+   - ✅ Si hay resultados de calidad → Generar respuesta
+   - ⚠️ Si resultados son insuficientes → Ofrecer búsqueda web al usuario
+6. **Respuesta Conversacional**:
+   - Presenta hallazgos locales
+   - Si aplica: "No tengo ese recurso en mi base, pero sé sobre esto. ¿Te gustaría que busque un PDF en internet?"
+7. **Según respuesta del usuario**:
+   - Si [Sí]: Ejecuta `WebSearchTool` + descarga PDF
+   - Si [No]: Responde solo con conocimiento disponible
+8. **Post-búsqueda web** (si aplica):
+   - Presenta PDF encontrado con URL
+   - Pregunta: "¿Deseas que genere una [A] Guía de estudio o [B] Plan de clase?"
+9. **Generación de Material** (si usuario lo solicita):
+   - Ejecuta `GenerateMaterialTool` con contexto completo
+   - Entrega documento DOCX listo para usar
+10. Almacenamiento en memoria conversacional
 
-**Ejemplos de comportamiento:**
-- *"¿Qué es alfabetización?"* → Usa `SearchKnowledgeBaseTool`
-- *"Busca tendencias educativas 2025"* → Usa `WebSearchTool`
-- *"Crea una guía sobre alfabetización"* → Usa `SearchKnowledgeBaseTool` + `GenerateMaterialTool`
+**Flujo Conversacional Detallado:**
+
+```
+Usuario: "¿Cuáles son las técnicas de Piaget para la enseñanza?"
+    ↓
+Agente ejecuta SearchKnowledgeBaseTool
+    ↓
+[Caso 1: Resultados locales satisfactorios]
+Agente responde: "Encontré información sobre Piaget en mi base..."
+    ↓
+Fin
+
+[Caso 2: Resultados insuficientes - Score < 0.65]
+Agente responde: "Sé sobre las técnicas de Piaget, pero no tengo
+un PDF específico en mi base de conocimiento.
+
+¿Te gustaría que busque en internet y descargue un PDF para ti?"
+    ↓
+Usuario: "Sí, por favor"
+    ↓
+Agente ejecuta WebSearchTool
+    ↓
+Agente descarga PDF (con validación y scoring)
+    ↓
+Agente responde: "Encontré este PDF:
+📄 'Constructivismo y Técnicas de Piaget en el Aula'
+🔗 https://ejemplo.edu/piaget-tecnicas.pdf
+Confianza: 92%
+
+¿Quieres que genere basado en esto?
+[A] Guía de estudio sobre Piaget
+[B] Plan de clase para implementar con estudiantes"
+    ↓
+Usuario: "Opción B - Plan de clase"
+    ↓
+Agente ejecuta GenerateMaterialTool (contexto: PDF + conversación)
+    ↓
+Agente entrega: Plan de clase en DOCX
+- Objetivos pedagógicos
+- Actividades estructuradas
+- Evaluación
+- Cronograma
+- Referencias al PDF
+```
+
+**Ejemplos de Comportamiento Inteligente:**
+
+| Consulta | Flujo | Resultado |
+|----------|-------|-----------|
+| *"¿Qué es alfabetización?"* | SearchKnowledgeBaseTool | Respuesta directa con referencias |
+| *"¿Técnicas de Piaget?"* (sin PDF local) | Search → [Insuficiente] → Ofrece web | Usuario decide si buscar |
+| *"Busca artículos sobre NEE 2024"* | WebSearchTool explícito | Búsqueda inmediata + PDF + generación |
+| *"Crea una guía sobre alfabetización"* | Search + Generate | Guía basada en documentos locales |
+| *"Crea plan de Piaget con mis docs"* | Search + Search + Generate | Combina documentos + web + genera |
 
 **Endpoints:**
 - `POST /api/v1/chat/start`: Iniciar sesión

@@ -375,8 +375,10 @@ pause
                 f.write(batch_content)
 
             # Ejecutar batch en nueva ventana
+            # NOTA: start toma el primer argumento entre comillas como titulo
+            # Por eso pasamos un titulo explicito antes del comando
             service.process = subprocess.Popen(
-                f'start cmd /k "{batch_file}"',
+                f'start "{service.name}" cmd /k "{batch_file}"',
                 shell=True,
                 cwd=str(self.root_dir),
                 env=env

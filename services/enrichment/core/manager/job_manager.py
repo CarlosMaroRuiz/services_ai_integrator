@@ -69,18 +69,28 @@ class JobManager:
             except Exception as e:
                 logger.warning(f"Redis cache disabled: {e}")
 
-    async def create_job(self, query: str, user_id: str = "anonymous") -> tuple[Optional[str], Optional[str]]:
+    async def create_job(self, query: str, user_id: str = "anonymous", use_cache_only: bool = False) -> tuple[Optional[str], Optional[str]]:
         """
         Crea un nuevo trabajo y retorna su ID.
-        
+
+        Args:
+            query: Search query
+            user_id: User identifier
+            use_cache_only: If True, only uses cached results (bypasses cooldown)
+
         Returns:
             Tuple of (job_id or None, error_message or None)
         """
-        # Check rate limit
-        allowed, error_msg = await self.rate_limiter.check_and_record(user_id)
-        if not allowed:
+        # Check rate limit (allow cache-only searches to bypass cooldown)
+        allowed, error_msg = await self.rate_limiter.check_and_record(user_id, use_cache=use_cache_only)
+
+        # Si hay cooldown pero se permite búsqueda en caché, proceder
+        if error_msg == "cache_only":
+            use_cache_only = True
+            allowed = True
+        elif not allowed:
             return None, error_msg
-        
+
         job_id = str(uuid.uuid4())
         self._jobs[job_id] = {
             "id": job_id,
@@ -91,11 +101,12 @@ class JobManager:
             "results": [],
             "downloaded_files": [],
             "ingested_documents": [],
+            "cache_only": use_cache_only,  # Flag para procesar solo caché
             "error": None
         }
-        
+
         # Iniciar proceso en background
-        asyncio.create_task(self._process_job(job_id, query))
+        asyncio.create_task(self._process_job(job_id, query, use_cache_only=use_cache_only))
         return job_id, None
 
     def get_job(self, job_id: str) -> Optional[Dict[str, Any]]:
@@ -112,14 +123,14 @@ class JobManager:
         
         return stats
 
-    async def _process_job(self, job_id: str, query: str):
+    async def _process_job(self, job_id: str, query: str, use_cache_only: bool = False):
         """Proceso principal del pipeline de enriquecimiento."""
         try:
             # Check cache first
             cached_results = None
             if self.cache and self.cache.enabled:
                 cached_results = self.cache.get(query)
-            
+
             if cached_results:
                 logger.info(f"Job {job_id}: Using cached results")
                 self._jobs[job_id]["results"] = cached_results
@@ -127,7 +138,16 @@ class JobManager:
                 self._jobs[job_id]["completed_at"] = datetime.now().isoformat()
                 self._jobs[job_id]["from_cache"] = True
                 return
-            
+
+            # Si está en cooldown, solo usar caché (no continuar con búsqueda web)
+            if use_cache_only:
+                logger.info(f"Job {job_id}: Cooldown activo. Sin resultados en caché, finalizando sin búsqueda web.")
+                self._jobs[job_id]["status"] = "completed"
+                self._jobs[job_id]["completed_at"] = datetime.now().isoformat()
+                self._jobs[job_id]["results"] = []
+                self._jobs[job_id]["message"] = "Cooldown activo. Usa caché local. Intenta de nuevo en 5 minutos para búsqueda web completa."
+                return
+
             self._jobs[job_id]["status"] = "searching"
             
             # 1. Buscar en paralelo con todos los providers (Forzando PDF)

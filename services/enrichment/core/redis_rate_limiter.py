@@ -69,12 +69,13 @@ class RedisRateLimiter:
             self.client = None
             self.enabled = False
 
-    async def check_and_record(self, user_id: str) -> tuple[bool, Optional[str]]:
+    async def check_and_record(self, user_id: str, use_cache: bool = False) -> tuple[bool, Optional[str]]:
         """
         Check if user can perform a search and record it using Redis.
 
         Args:
             user_id: User identifier
+            use_cache: If True, allows search using cached results without cooldown penalty
 
         Returns:
             Tuple of (allowed: bool, error_message: Optional[str])
@@ -86,20 +87,20 @@ class RedisRateLimiter:
         try:
             now = datetime.now()
 
-            # 1. Check cooldown
+            # 1. Check cooldown (skip if using cache)
             cooldown_key = f"enrichment:cooldown:{user_id}"
             last_search_ts = self.client.get(cooldown_key)
 
-            if last_search_ts:
+            if not use_cache and last_search_ts:
                 last_search = datetime.fromisoformat(last_search_ts)
                 time_since_last = now - last_search
                 cooldown_remaining = timedelta(seconds=self.COOLDOWN_SECONDS) - time_since_last
 
                 if cooldown_remaining.total_seconds() > 0:
                     minutes_left = int(cooldown_remaining.total_seconds() / 60) + 1
-                    error_msg = f"Cooldown activo. Espera {minutes_left} minuto(s)."
-                    logger.info(f"User {user_id} cooldown blocked: {error_msg}")
-                    return False, error_msg
+                    # Permite búsqueda en caché sin contar el cooldown
+                    logger.info(f"User {user_id} cooldown active, allowing cache-only search")
+                    return True, "cache_only"  # Señal especial para usar solo caché
 
             # 2. Check daily rate limit
             search_count_key = f"enrichment:searches:{user_id}"
@@ -116,15 +117,16 @@ class RedisRateLimiter:
                 logger.info(f"User {user_id} rate limit exceeded: {error_msg}")
                 return False, error_msg
 
-            # 3. Record the search timestamp for cooldown
-            self.client.setex(
-                cooldown_key,
-                self.COOLDOWN_SECONDS + 1,
-                now.isoformat()
-            )
+            # 3. Record the search timestamp for cooldown (only for non-cache searches)
+            if not use_cache:
+                self.client.setex(
+                    cooldown_key,
+                    self.COOLDOWN_SECONDS + 1,
+                    now.isoformat()
+                )
 
             logger.info(
-                f"User {user_id} search recorded. Count: {search_count}/{self.MAX_SEARCHES_PER_DAY}"
+                f"User {user_id} search recorded. Count: {search_count}/{self.MAX_SEARCHES_PER_DAY}, cache_only={use_cache}"
             )
             return True, None
 

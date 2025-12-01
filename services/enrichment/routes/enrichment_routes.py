@@ -12,6 +12,7 @@ job_manager = JobManager()
 class SearchRequest(BaseModel):
     query: str
     user_id: Optional[str] = "anonymous"
+    use_cache_only: Optional[bool] = False
 
 class SearchResponse(BaseModel):
     job_id: str
@@ -24,7 +25,7 @@ async def search_external(request: SearchRequest):
     Trigger external web search for educational resources.
     Rate limited to 5 searches per user per day with 5-minute cooldown.
     """
-    job_id, error_msg = await job_manager.create_job(request.query, request.user_id)
+    job_id, error_msg = await job_manager.create_job(request.query, request.user_id, request.use_cache_only)
     
     if error_msg:
         raise HTTPException(status_code=429, detail=error_msg)
@@ -41,7 +42,7 @@ async def search(request: SearchRequest):
     Simple search endpoint for ChatService integration.
     Triggers web search and returns documents_added count.
     """
-    job_id, error_msg = await job_manager.create_job(request.query, request.user_id)
+    job_id, error_msg = await job_manager.create_job(request.query, request.user_id, request.use_cache_only)
     
     if error_msg:
         # Return success=False but don't raise exception

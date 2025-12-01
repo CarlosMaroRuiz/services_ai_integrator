@@ -273,20 +273,31 @@
 
         /* --- RESULTADOS --- */
         .result-box {
-            background: #2d3748;
-            color: #e2e8f0;
+            background: #1a202c;
+            color: #ffffff;
             padding: 15px;
             border-radius: 10px;
-            font-size: 0.8rem;
+            font-size: 0.9rem;
+            line-height: 1.6;
             margin-top: 15px;
-            font-family: 'Courier New', monospace;
-            max-height: 200px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            max-height: 500px;
             overflow-y: auto;
             display: none;
+            border: 1px solid #4a5568;
         }
 
         .result-box.show {
             display: block;
+        }
+
+        .result-box strong {
+            color: #ffffff;
+            font-weight: 600;
+        }
+
+        .result-box div {
+            margin-bottom: 10px;
         }
 
         /* --- LISTA DOCUMENTOS (Estilos previos) --- */
@@ -620,6 +631,30 @@
                             </div>
                         </div>
 
+                        <!-- OPCIONES DE GENERACIÓN (Oculto por defecto) -->
+                        <div id="generationOptions"
+                            style="display: none; background: #f0f9ff; border: 2px solid #0ea5e9; border-radius: 12px; padding: 15px; margin: 15px 0;">
+                            <div
+                                style="color: #0c4a6e; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                                <i class="ri-file-edit-line"></i>
+                                <span>¿Qué deseas generar?</span>
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 10px;">
+                                <button class="btn" style="background: #0ea5e9; color: white;"
+                                    onclick="handleGenerationChoice('study_guide')">
+                                    <i class="ri-book-open-line"></i> [A] Generar Guía de Estudio
+                                </button>
+                                <button class="btn" style="background: #06b6d4; color: white;"
+                                    onclick="handleGenerationChoice('lesson_plan')">
+                                    <i class="ri-presentation-line"></i> [B] Generar Plan de Clase
+                                </button>
+                                <button class="btn btn-outline" style="border-color: #0ea5e9; color: #0c4a6e;"
+                                    onclick="hideGenerationOptions()">
+                                    <i class="ri-close-line"></i> Cancelar
+                                </button>
+                            </div>
+                        </div>
+
                         <div id="chatResult" class="result-box" style="margin-top: 15px; max-height: none;"></div>
                     </div>
                 </div>
@@ -682,6 +717,28 @@
     <script>
         const API_URL = 'http://localhost:8000/api/v1';
         let currentDocId = null;
+
+        // Función para limpiar markdown de las respuestas
+        function cleanMarkdown(text) {
+            if (!text) return '';
+            // Remover headers: ##, ###, ####, etc.
+            text = text.replace(/^#+\s*/gm, '');
+            // Remover bold: **texto** → texto
+            text = text.replace(/\*\*(.+?)\*\*/g, '$1');
+            // Remover italic: *texto* → texto
+            text = text.replace(/\*(.+?)\*/g, '$1');
+            // Remover underline: __texto__ → texto
+            text = text.replace(/__(.+?)__/g, '$1');
+            // Remover bloques de código: ```código``` → código
+            text = text.replace(/```[\s\S]*?```/g, (match) => match.replace(/```/g, '').trim());
+            // Remover listas con guiones
+            text = text.replace(/^-\s+/gm, '• ');
+            // Remover números de listas numeradas pero mantener el número
+            text = text.replace(/^\d+\.\s+/gm, '');
+            // Limpiar espacios múltiples
+            text = text.replace(/\n\n+/g, '\n');
+            return text.trim();
+        }
 
         // --- SISTEMA DE SESIÓN (LOGIN/LOGOUT) ---
 
@@ -872,6 +929,9 @@
         let lastChatQuery = null;
         let lastChatTopK = null;
 
+        // Variable para almacenar el tema actual para generación de material
+        let currentChatTopic = null;
+
         async function sendChat() {
             const q = document.getElementById('chatQuery').value;
             if (!q) return alert('Escribe algo');
@@ -879,9 +939,11 @@
             // Guardar estado para posible retry
             lastChatQuery = q;
             lastChatTopK = parseInt(document.getElementById('topK').value);
+            currentChatTopic = q; // Guardar tema para generación posterior
 
             const box = showBox('chatResult', 'Pensando...');
             hideWebSearchPrompt(); // Ocultar prompt anterior si existe
+            hideGenerationOptions(); // Ocultar opciones de generación anterior si existen
 
             try {
                 const res = await fetch(`${API_URL}/chat/query`, {
@@ -897,19 +959,26 @@
 
                 if (result.success) {
                     const data = result.data;
-                    // Mostrar respuesta
-                    let html = `<div style="color: var(--text-main); margin-bottom: 15px;"><strong>Respuesta:</strong><br>${data.response}</div>`;
+                    // Mostrar respuesta con colores claros (limpio de markdown)
+                    const cleanResponse = cleanMarkdown(data.response);
+                    let html = `<div style="color: #ffffff; margin-bottom: 15px;"><strong style="color: #ffffff;">Respuesta:</strong><br><span style="color: #e2e8f0; white-space: pre-wrap;">${cleanResponse}</span></div>`;
                     if (data.confidence !== null && data.confidence !== undefined) {
-                        html += `<div style="color: var(--success); font-size: 0.9rem;"><strong>Confianza:</strong> ${(data.confidence * 100).toFixed(1)}%</div>`;
+                        html += `<div style="color: #48bb78; font-size: 0.9rem; margin-top: 10px;"><strong style="color: #48bb78;">✓ Confianza:</strong> ${(data.confidence * 100).toFixed(1)}%</div>`;
                     }
                     if (data.sources && data.sources.length) {
-                        html += `<div style="color: var(--text-muted); font-size: 0.9rem; margin-top: 10px;"><strong>Fuentes:</strong> ${data.sources.length} documento(s)</div>`;
+                        html += `<div style="color: #a0aec0; font-size: 0.9rem; margin-top: 10px;"><strong style="color: #cbd5e0;">📄 Fuentes:</strong> ${data.sources.length} documento(s)</div>`;
                     }
                     box.innerHTML = html;
 
                     // Verificar si se necesita mostrar prompt de web search
-                    if (data.web_search_available && data.web_search_needed && !document.getElementById('webSearchEnabled').checked) {
+                    // CORREGIDO: solo necesita web_search_needed, no ambas flags
+                    if (data.web_search_needed && !document.getElementById('webSearchEnabled').checked) {
                         showWebSearchPrompt(data.web_search_message);
+                    }
+
+                    // Verificar si hay opciones de generación disponibles
+                    if (data.generation_options && data.generation_options.has_options) {
+                        setTimeout(() => showGenerationOptions(), 500); // Mostrar después de la respuesta
                     }
                 } else {
                     box.innerText = 'Error: ' + (result.data?.error || result.status);
@@ -933,6 +1002,7 @@
             if (!lastChatQuery) return;
 
             hideWebSearchPrompt();
+            hideGenerationOptions(); // Ocultar opciones si estaban visibles
             const box = showBox('chatResult', 'Buscando en la web...');
 
             try {
@@ -949,24 +1019,95 @@
 
                 if (result.success) {
                     const data = result.data;
-                    let html = `<div style="color: var(--text-main); margin-bottom: 15px;"><strong>Respuesta (con Web Search):</strong><br>${data.response}</div>`;
+                    const cleanResponse = cleanMarkdown(data.response);
+                    let html = `<div style="color: #ffffff; margin-bottom: 15px;"><strong style="color: #4299e1;">🌐 Respuesta (con Web Search):</strong><br><span style="color: #e2e8f0; white-space: pre-wrap;">${cleanResponse}</span></div>`;
                     if (data.confidence !== null && data.confidence !== undefined) {
-                        html += `<div style="color: var(--success); font-size: 0.9rem;"><strong>Confianza:</strong> ${(data.confidence * 100).toFixed(1)}%</div>`;
+                        html += `<div style="color: #48bb78; font-size: 0.9rem; margin-top: 10px;"><strong style="color: #48bb78;">✓ Confianza:</strong> ${(data.confidence * 100).toFixed(1)}%</div>`;
                     }
                     if (data.sources && data.sources.length) {
-                        html += `<div style="color: var(--text-muted); font-size: 0.9rem; margin-top: 10px;"><strong>Fuentes encontradas:</strong> ${data.sources.length} documento(s)`;
+                        html += `<div style="color: #a0aec0; font-size: 0.9rem; margin-top: 10px;"><strong style="color: #cbd5e0;">📄 Fuentes encontradas:</strong> ${data.sources.length} documento(s)`;
                         data.sources.slice(0, 3).forEach((src, i) => {
                             const filename = src.metadata?.filename || 'Documento';
                             const similarity = src.similarity ? ` (${(src.similarity * 100).toFixed(0)}%)` : '';
-                            html += `<br>  [${i + 1}] ${filename}${similarity}`;
+                            html += `<br><span style="color: #a0aec0;">  [${i + 1}] ${filename}${similarity}</span>`;
                         });
                         html += '</div>';
                     }
                     box.innerHTML = html;
+
+                    // Verificar si hay opciones de generación disponibles después de web search
+                    if (data.generation_options && data.generation_options.has_options) {
+                        setTimeout(() => showGenerationOptions(), 500);
+                    }
                 } else {
                     box.innerText = 'Error en web search: ' + (result.data?.error || result.status);
                 }
             } catch (e) { box.innerText = 'Error red: ' + e.message; }
+        }
+
+        function showGenerationOptions() {
+            const options = document.getElementById('generationOptions');
+            if (options) {
+                options.style.display = 'block';
+            }
+        }
+
+        function hideGenerationOptions() {
+            const options = document.getElementById('generationOptions');
+            if (options) {
+                options.style.display = 'none';
+            }
+        }
+
+        async function handleGenerationChoice(type) {
+            if (!currentChatTopic) return alert('Sin tema para generar');
+
+            hideGenerationOptions();
+            const box = showBox('chatResult', `Generando ${type === 'study_guide' ? 'guía de estudio' : 'plan de clase'}...`);
+
+            try {
+                const endpoint = type === 'study_guide' ? 'study-guide' : 'lesson-plan';
+                const res = await fetch(`${API_URL}/generation/${endpoint}`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        topic: currentChatTopic,
+                        level: 'universidad' // Por defecto, puede ser parametrizable
+                    })
+                });
+
+                const contentType = res.headers.get("content-type");
+                if (contentType && contentType.indexOf("application/json") !== -1) {
+                    const result = await res.json();
+                    if (result.success) {
+                        const data = result.data;
+                        let html = `<div style="color: #48bb78; margin-bottom: 15px;"><strong style="color: #48bb78;">✅ Material generado exitosamente</strong></div>`;
+                        if (data.download_url) {
+                            html += `<a href="${API_URL}${data.download_url}" class="btn" style="text-decoration:none; background:#48bb78; color:#ffffff; display:block; margin-top:10px;">
+                                <i class="ri-download-line"></i> Descargar ${type === 'study_guide' ? 'Guía' : 'Plan'}
+                            </a>`;
+                        }
+                        const origResponse = box.innerHTML;
+                        box.innerHTML = html + '<div style="margin-top:20px; border-top:1px solid #4a5568; padding-top:15px; color:#e2e8f0;">' + origResponse + '</div>';
+                    } else {
+                        box.innerText = 'Error: ' + (result.data?.error || result.status);
+                    }
+                } else {
+                    // Direct file download
+                    const blob = await res.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `${currentChatTopic.substring(0, 20)}_${type}.docx`;
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+
+                    const origResponse = box.innerHTML;
+                    box.innerHTML = `<div style="color:#48bb78;"><strong style="color:#48bb78;">✅ Descarga iniciada</strong></div><div style="margin-top:10px; color:#a0aec0; font-size:0.9rem;">Tu ${type === 'study_guide' ? 'guía de estudio' : 'plan de clase'} se está descargando...</div>`;
+                }
+            } catch (e) {
+                box.innerText = 'Error: ' + e.message;
+            }
         }
 
         async function generateMaterial() {
@@ -1025,11 +1166,17 @@
                 const result = await res.json();
 
                 if (result.success) {
-                    box.innerText = JSON.stringify(result.data, null, 2);
+                    // Si hay respuesta de texto, limpiar markdown
+                    if (result.data.response) {
+                        const cleanResp = cleanMarkdown(result.data.response);
+                        box.innerHTML = `<div style="white-space: pre-wrap;">${cleanResp}</div>`;
+                    } else {
+                        box.innerText = JSON.stringify(result.data, null, 2);
+                    }
                 } else {
-                    box.innerText = 'Error: ' + (result.data?.error || result.status);
+                    box.innerText = '❌ Error: ' + (result.data?.error || result.status);
                 }
-            } catch (e) { box.innerText = 'Error: ' + e.message; }
+            } catch (e) { box.innerText = '❌ Error: ' + e.message; }
         }
 
         function showBox(id, msg) {
