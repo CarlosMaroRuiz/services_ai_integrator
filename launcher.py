@@ -116,7 +116,8 @@ class ServiceLauncher:
             name="Chat",
             port=8004,
             enabled=True,
-            description="Chat semantico con DeepSeek LLM"
+            module="services.chat.main",  # Se ejecutará con venv_chat aislado
+            description="Agente LangGraph ReAct con RAG, Web Search y Generación (env aislado)"
         ),
         Service(
             name="Enrichment",
@@ -333,9 +334,24 @@ class ServiceLauncher:
         """Iniciar servicio en modo DESARROLLO (terminal visible)."""
         logger.info(f"[DEV] Abriendo terminal para {service.name}...")
 
+        # Configurar Python interpreter
+        if service.name == "Chat":
+            chat_venv_python = self.root_dir / "services" / "chat" / "venv_chat" / "Scripts" / "python.exe"
+            if self.PLATFORM != "Windows":
+                chat_venv_python = self.root_dir / "services" / "chat" / "venv_chat" / "bin" / "python"
+            
+            if chat_venv_python.exists():
+                python_exec = str(chat_venv_python)
+                logger.info(f"[DEV] Usando Python aislado para Chat: {python_exec}")
+            else:
+                logger.warning(f"[DEV] venv_chat no encontrado, usando Python global")
+                python_exec = sys.executable
+        else:
+            python_exec = sys.executable
+
         # Preparar comando uvicorn con --reload
         cmd = [
-            sys.executable,
+            python_exec,
             "-m",
             "uvicorn",
             f"{service.module}:app",
@@ -387,9 +403,26 @@ pause
         """Iniciar servicio en modo PRODUCCION (background daemon)."""
         logger.info(f"[PROD] Iniciando {service.name} como demonio...")
 
+        # Configurar Python interpreter
+        # Chat service usa entorno virtual aislado
+        if service.name == "Chat":
+            chat_venv_python = self.root_dir / "services" / "chat" / "venv_chat" / "Scripts" / "python.exe"
+            if self.PLATFORM != "Windows":
+                chat_venv_python = self.root_dir / "services" / "chat" / "venv_chat" / "bin" / "python"
+            
+            if chat_venv_python.exists():
+                python_exec = str(chat_venv_python)
+                logger.info(f"[PROD] Usando Python aislado para Chat: {python_exec}")
+            else:
+                logger.warning(f"[PROD] venv_chat no encontrado, usando Python global")
+                logger.warning(f"[PROD] Ejecuta: cd services/chat && setup_chat.bat")
+                python_exec = sys.executable
+        else:
+            python_exec = sys.executable
+
         # Preparar comando
         cmd = [
-            sys.executable,
+            python_exec,
             "-m",
             service.module
         ]
@@ -398,6 +431,7 @@ pause
         with open(log_file, 'a', encoding='utf-8', errors='ignore') as log:
             log.write(f"\n{'='*70}\n")
             log.write(f"Inicio: {datetime.now().isoformat()}\n")
+            log.write(f"Python: {python_exec}\n")
             log.write(f"{'='*70}\n\n")
 
             service.process = subprocess.Popen(
