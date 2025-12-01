@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  web-enrichment-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: web-enrichment-service
+    ports:
+      - "8001:8001"
+    environment:
+      - SERVICE_PORT=8001
+      - ENV=production
+      - MEMORY_TYPE=buffer
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+      - DEEPSEEK_API_BASE=https://api.deepseek.com/v1
+      - DEEPSEEK_MODEL=deepseek-chat
+      - LLM_TEMPERATURE=0.7
+      - LLM_MAX_TOKENS=2000
+      - MAX_SEARCHES_PER_USER_PER_DAY=5
+      - COOLDOWN_MINUTES=5
+      - CONFIDENCE_THRESHOLD=60
+      - INGESTION_SERVICE_HOST=ingestion-service
+      - INGESTION_SERVICE_PORT=5000
+      - TCP_RETRY_ATTEMPTS=3
+      - TCP_TIMEOUT_SECONDS=10
+      - TEMP_DOWNLOAD_PATH=/tmp/web_enrichment
+      - LANGCHAIN_TRACING_V2=false
+      - LANGCHAIN_VERBOSE=false
+    volumes:
+      - ./:/app
+      - /tmp/web_enrichment:/tmp/web_enrichment
+    depends_on:
+      - ingestion-service
+    networks:
+      - education-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  ingestion-service:
+    image: ingestion-service:latest
+    container_name: ingestion-service
+    ports:
+      - "5000:5000"
+    environment:
+      - SERVICE_PORT=5000
+    networks:
+      - education-network
+    restart: unless-stopped
+
+networks:
+  education-network:
+    driver: bridge

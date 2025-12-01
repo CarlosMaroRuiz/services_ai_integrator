@@ -1,0 +1,6 @@
+# Chat Service - Ignore isolated virtual environment
+venv_chat/
+__pycache__/
+*.pyc
+*.pyo
+*.log

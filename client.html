@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>EduApp Mobile</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" rel="stylesheet">
+
+    <style>
+        :root {
+            /* --- TUS COLORES PERSONALIZADOS --- */
+            --primary: #4A90E2;
+            /* Azul Principal */
+            --secondary: #7C4DFF;
+            /* Violeta */
+            --bg-app: #F5F7FA;
+            /* Fondo gris claro */
+
+            /* Colores Base */
+            --surface: #ffffff;
+            --text-main: #2d3748;
+            --text-muted: #718096;
+            --border: #e2e8f0;
+            --success: #48bb78;
+            --error: #f56565;
+            --nav-height: 65px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #222;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        /* --- CONTENEDOR MÓVIL --- */
+        .mobile-frame {
+            width: 100%;
+            max-width: 480px;
+            background-color: var(--bg-app);
+            height: 100vh;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+        }
+
+        /* --- PANTALLA DE LOGIN (NUEVO) --- */
+        #login-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--bg-app);
+            z-index: 100;
+            display: flex;
+            /* Flex para centrar contenido */
+            flex-direction: column;
+            justify-content: center;
+            padding: 30px;
+            transition: opacity 0.3s ease;
+        }
+
+        .login-logo {
+            font-size: 4rem;
+            color: var(--primary);
+            text-align: center;
+            margin-bottom: 10px;
+        }
+
+        .login-title {
+            text-align: center;
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--text-main);
+            margin-bottom: 5px;
+        }
+
+        .login-subtitle {
+            text-align: center;
+            color: var(--text-muted);
+            margin-bottom: 40px;
+            font-size: 0.9rem;
+        }
+
+        /* --- PANTALLA DE LA APP (OCULTA POR DEFECTO) --- */
+        #app-screen {
+            display: none;
+            /* Se activa vía JS */
+            flex-direction: column;
+            height: 100%;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        /* --- HEADER --- */
+        .app-header {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: white;
+            padding: 15px 20px;
+            padding-top: 45px;
+            box-shadow: 0 4px 15px rgba(74, 144, 226, 0.25);
+            z-index: 10;
+            flex-shrink: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .app-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-indicator {
+            font-size: 0.8rem;
+            opacity: 0.5;
+            transition: all 0.3s;
+        }
+
+        .status-indicator.online {
+            color: #86efac;
+            opacity: 1;
+            text-shadow: 0 0 10px rgba(134, 239, 172, 0.5);
+        }
+
+        /* --- CONTENIDO --- */
+        .content-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            padding-bottom: calc(var(--nav-height) + 20px);
+            scroll-behavior: smooth;
+        }
+
+        .view {
+            display: none;
+            animation: fadeIn 0.25s ease-out;
+        }
+
+        .view.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* --- UI CARDS --- */
+        .card {
+            background: var(--surface);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 15px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+            border: 1px solid white;
+        }
+
+        h2 {
+            font-size: 1.1rem;
+            color: var(--text-main);
+            margin-bottom: 15px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        h2 i {
+            color: var(--primary);
+            font-size: 1.3rem;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+
+        input,
+        select,
+        textarea {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            font-size: 0.95rem;
+            background: #ffffff;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        input:focus,
+        textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+            background: white;
+            box-shadow: 0 0 0 3px rgba(74, 144, 226, 0.1);
+        }
+
+        /* --- BOTONES --- */
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            font-size: 1rem;
+            font-weight: 600;
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: white;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(74, 144, 226, 0.3);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            transition: transform 0.1s;
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 2px solid var(--border);
+            color: var(--text-muted);
+            box-shadow: none;
+        }
+
+        .btn-sm {
+            padding: 6px 12px;
+            font-size: 1.2rem;
+            width: auto;
+            line-height: 0;
+        }
+
+        .btn-danger {
+            background: #fee2e2;
+            color: #ef4444;
+            box-shadow: none;
+            border: 1px solid #fecaca;
+        }
+
+        /* --- RESULTADOS --- */
+        .result-box {
+            background: #2d3748;
+            color: #e2e8f0;
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 0.8rem;
+            margin-top: 15px;
+            font-family: 'Courier New', monospace;
+            max-height: 200px;
+            overflow-y: auto;
+            display: none;
+        }
+
+        .result-box.show {
+            display: block;
+        }
+
+        /* --- LISTA DOCUMENTOS (Estilos previos) --- */
+        .doc-item {
+            display: flex;
+            align-items: center;
+            padding: 15px;
+            background: white;
+            border-radius: 12px;
+            margin-bottom: 10px;
+            border: 1px solid var(--border);
+            transition: border-color 0.2s;
+        }
+
+        .doc-item:active {
+            border-color: var(--primary);
+            background: #f0f4ff;
+        }
+
+        .doc-icon {
+            font-size: 1.6rem;
+            margin-right: 15px;
+            color: var(--primary);
+            background: rgba(74, 144, 226, 0.1);
+            padding: 8px;
+            border-radius: 10px;
+            display: flex;
+        }
+
+        .doc-info {
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .doc-title {
+            font-weight: 600;
+            font-size: 0.95rem;
+            color: var(--text-main);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .doc-meta {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-top: 2px;
+        }
+
+        /* --- STATUS GRID --- */
+        .status-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .status-chip {
+            background: white;
+            padding: 12px;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border: 1px solid var(--border);
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .status-chip i {
+            font-size: 1.1rem;
+        }
+
+        .status-chip.ok {
+            border-color: var(--success);
+            color: var(--success);
+            background: #f0fff4;
+        }
+
+        .status-chip.err {
+            border-color: var(--error);
+            color: var(--error);
+            background: #fff5f5;
+        }
+
+        /* --- NAV BAR --- */
+        .nav-bar {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: var(--nav-height);
+            background: white;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            border-top: 1px solid var(--border);
+            z-index: 20;
+            padding-bottom: 5px;
+        }
+
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #a0aec0;
+            text-decoration: none;
+            width: 20%;
+            height: 100%;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: none;
+            border: none;
+        }
+
+        .nav-item i {
+            font-size: 1.4rem;
+            margin-bottom: 4px;
+            transition: transform 0.2s;
+        }
+
+        .nav-item span {
+            font-size: 0.7rem;
+            font-weight: 600;
+        }
+
+        .nav-item.active {
+            color: var(--primary);
+        }
+
+        .nav-item.active i {
+            transform: translateY(-2px);
+        }
+
+        .upload-zone {
+            border: 2px dashed var(--border);
+            padding: 40px 20px;
+            text-align: center;
+            border-radius: 16px;
+            background: #fafafa;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .upload-icon {
+            font-size: 2.5rem;
+            color: var(--primary);
+            margin-bottom: 10px;
+            display: block;
+        }
+
+        @keyframes spin {
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="mobile-frame">
+
+        <div id="login-screen">
+            <div class="login-logo"><i class="ri-graduation-cap-fill"></i></div>
+            <div class="login-title">EduAI Client</div>
+            <div class="login-subtitle">Plataforma Educativa Inteligente</div>
+
+            <div class="form-group">
+                <label>Correo Electrónico</label>
+                <input type="email" id="loginEmail" placeholder="usuario@ejemplo.com">
+            </div>
+
+            <div class="form-group">
+                <label>Contraseña</label>
+                <input type="password" id="loginPass" placeholder="••••••••">
+            </div>
+
+            <button class="btn" onclick="handleLogin()">
+                <i class="ri-login-circle-line"></i> Iniciar Sesión
+            </button>
+
+            <p style="text-align: center; margin-top: 20px; color: var(--text-muted); font-size: 0.8rem;">
+                Simulación: Usa cualquier credencial.
+            </p>
+        </div>
+
+        <div id="app-screen">
+            <header class="app-header">
+                <div class="app-title"><i class="ri-graduation-cap-fill"></i> EduAI</div>
+                <div id="globalStatus" class="status-indicator" title="Estado Sistema">
+                    <i class="ri-wifi-line"></i>
+                </div>
+            </header>
+
+            <div class="content-area">
+
+                <div id="view-home" class="view active">
+                    <div class="card"
+                        style="background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%); color: white; border: none;">
+                        <h2 style="color: white; margin-bottom: 5px;">
+                            <i class="ri-user-smile-line" style="color:white;"></i> Hola, <span
+                                id="userNameDisplay">Estudiante</span>
+                        </h2>
+                        <p style="opacity: 0.9; font-size: 0.9rem; padding-left: 32px;">Bienvenido de nuevo.</p>
+                    </div>
+
+                    <div class="card">
+                        <div
+                            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                            <h2><i class="ri-pulse-line"></i> Estado</h2>
+                            <button class="btn btn-outline btn-sm" onclick="checkHealth()"><i
+                                    class="ri-refresh-line"></i></button>
+                        </div>
+                        <div class="status-grid">
+                            <div class="status-chip" id="st-ingestion"><i class="ri-download-cloud-2-line"></i> Ingest
+                            </div>
+                            <div class="status-chip" id="st-verification"><i class="ri-shield-check-line"></i> Verify
+                            </div>
+                            <div class="status-chip" id="st-classification"><i class="ri-price-tag-3-line"></i> Classify
+                            </div>
+                            <div class="status-chip" id="st-chat"><i class="ri-question-answer-line"></i> Chat</div>
+                        </div>
+                        <div id="healthResult" class="result-box"></div>
+                    </div>
+
+                    <div class="card">
+                        <h2><i class="ri-settings-3-line"></i> Cuenta</h2>
+                        <button class="btn btn-danger" onclick="handleLogout()">
+                            <i class="ri-logout-box-line"></i> Cerrar Sesión
+                        </button>
+                    </div>
+                </div>
+
+                <div id="view-upload" class="view">
+                    <div class="card">
+                        <h2><i class="ri-upload-2-line"></i> Cargar Archivo</h2>
+                        <div class="form-group upload-zone" onclick="document.getElementById('fileInput').click()">
+                            <i class="ri-file-add-line upload-icon"></i>
+                            <div id="fileName" style="color: var(--text-main); font-weight: 600;">Toca para seleccionar
+                            </div>
+                            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 5px;">PDF, DOCX o TXT
+                            </div>
+                            <input type="file" id="fileInput" hidden accept=".pdf,.docx,.txt"
+                                onchange="handleFile(this)">
+                        </div>
+                        <div class="form-group">
+                            <label style="display: flex; align-items: center; gap: 10px;">
+                                <input type="checkbox" id="autoClassify" checked style="width: 20px; height: 20px;">
+                                Auto-clasificar
+                            </label>
+                        </div>
+                        <button class="btn" onclick="uploadDocument()"><i class="ri-upload-cloud-line"></i> Subir
+                            Documento</button>
+                        <div id="uploadResult" class="result-box"></div>
+                    </div>
+
+                    <div class="card">
+                        <h2><i class="ri-price-tag-3-line"></i> Clasificación</h2>
+                        <div style="position: relative;">
+                            <input type="text" id="classifyId" placeholder="ID del Documento">
+                            <i class="ri-barcode-line"
+                                style="position: absolute; right: 15px; top: 12px; color: var(--text-muted);"></i>
+                        </div>
+                        <button class="btn btn-outline" style="margin-top: 10px;" onclick="classifyDoc()">
+                            <i class="ri-magic-line"></i> Analizar Temas
+                        </button>
+                        <div id="classifyResult" class="result-box"></div>
+                    </div>
+                </div>
+
+                <div id="view-library" class="view">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                        <h2 style="margin:0;"><i class="ri-book-mark-line"></i> Biblioteca</h2>
+                        <button class="btn btn-outline btn-sm" onclick="listDocuments()"><i
+                                class="ri-refresh-line"></i></button>
+                    </div>
+                    <div id="docListContainer">
+                        <div style="text-align: center; color: var(--text-muted); padding: 40px;">
+                            <i class="ri-loader-4-line"
+                                style="font-size: 2rem; animation: spin 1s linear infinite;"></i>
+                        </div>
+                    </div>
+                    <div id="docDetailsResult" class="result-box"></div>
+                </div>
+
+                <div id="view-chat" class="view">
+                    <div class="card" style="height: 100%; display: flex; flex-direction: column;">
+                        <h2><i class="ri-chat-smile-3-line"></i> Asistente AI</h2>
+                        <div class="form-group">
+                            <textarea id="chatQuery" rows="4" placeholder="¿Qué dice el documento sobre...?"></textarea>
+                        </div>
+                        <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                            <div style="flex:1;">
+                                <input type="number" id="topK" value="3" min="1" max="20" placeholder="Context">
+                            </div>
+                            <div
+                                style="flex:1; display:flex; align-items:center; background:#f8fafc; border-radius:12px; padding:0 10px; border:2px solid var(--border);">
+                                <label
+                                    style="display: flex; align-items: center; gap: 8px; font-size: 0.8rem; margin:0; width:100%; cursor:pointer;">
+                                    <input type="checkbox" id="webSearchEnabled" style="width: auto;">
+                                    <i class="ri-earth-line"></i> Web
+                                </label>
+                            </div>
+                        </div>
+                        <button class="btn" onclick="sendChat()"><i class="ri-send-plane-fill"></i> Enviar</button>
+
+                        <!-- PROMPT DE WEB SEARCH (Oculto por defecto) -->
+                        <div id="webSearchPrompt"
+                            style="display: none; background: #fffbea; border: 2px solid #fbbf24; border-radius: 12px; padding: 15px; margin: 15px 0; text-align: center;">
+                            <div
+                                style="color: #92400e; font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                                <i class="ri-earth-line"></i>
+                                <span id="webSearchMessage">No encontré documentos relevantes. ¿Deseas buscar en la
+                                    web?</span>
+                            </div>
+                            <div style="display: flex; gap: 10px;">
+                                <button class="btn" style="flex:1; background: #fbbf24; color: #78350f;"
+                                    onclick="enableWebSearchAndRetry()">
+                                    <i class="ri-search-web-line"></i> Buscar
+                                </button>
+                                <button class="btn btn-outline" style="flex:1; border-color: #fbbf24; color: #78350f;"
+                                    onclick="hideWebSearchPrompt()">
+                                    <i class="ri-close-line"></i> Cancelar
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="chatResult" class="result-box" style="margin-top: 15px; max-height: none;"></div>
+                    </div>
+                </div>
+
+                <div id="view-tools" class="view">
+                    <div class="card">
+                        <h2><i class="ri-file-edit-line"></i> Generar Material</h2>
+                        <div class="form-group">
+                            <label>Tipo</label>
+                            <select id="genType">
+                                <option value="study_guide">Guía de Estudio</option>
+                                <option value="lesson_plan">Plan de Clase</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Tema</label>
+                            <input type="text" id="genTopic" placeholder="Ej: Fotosíntesis">
+                        </div>
+                        <div class="form-group">
+                            <label>Nivel</label>
+                            <select id="genLevel">
+                                <option value="secundaria">Secundaria</option>
+                                <option value="universidad">Universidad</option>
+                            </select>
+                        </div>
+                        <button class="btn" onclick="generateMaterial()"><i class="ri-magic-fill"></i> Generar</button>
+                        <div id="genResult" class="result-box"></div>
+                    </div>
+
+                    <div class="card">
+                        <h2><i class="ri-search-eye-line"></i> Investigar</h2>
+                        <div style="position: relative;">
+                            <input type="text" id="searchQuery" placeholder="Tema a investigar...">
+                            <i class="ri-search-2-line"
+                                style="position: absolute; right: 15px; top: 12px; color: var(--text-muted);"></i>
+                        </div>
+                        <button class="btn btn-outline" style="margin-top: 10px;" onclick="enrichSearch()">Buscar en
+                            Web</button>
+                        <div id="enrichResult" class="result-box"></div>
+                    </div>
+                </div>
+
+            </div>
+
+            <nav class="nav-bar">
+                <button class="nav-item active" onclick="switchView('home', this)"><i
+                        class="ri-home-5-line"></i><span>Inicio</span></button>
+                <button class="nav-item" onclick="switchView('upload', this)"><i
+                        class="ri-upload-cloud-2-line"></i><span>Subir</span></button>
+                <button class="nav-item" onclick="switchView('library', this)"><i
+                        class="ri-folders-line"></i><span>Docs</span></button>
+                <button class="nav-item" onclick="switchView('chat', this)"><i
+                        class="ri-chat-1-line"></i><span>Chat</span></button>
+                <button class="nav-item" onclick="switchView('tools', this)"><i
+                        class="ri-tools-line"></i><span>Tools</span></button>
+            </nav>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:8000/api/v1';
+        let currentDocId = null;
+
+        // --- SISTEMA DE SESIÓN (LOGIN/LOGOUT) ---
+
+        // 1. Verificar sesión al iniciar
+        document.addEventListener('DOMContentLoaded', () => {
+            const userSession = localStorage.getItem('edu_user');
+
+            if (userSession) {
+                // Si hay sesión, cargar la app
+                const user = JSON.parse(userSession);
+                showApp(user);
+            } else {
+                // Si no, mostrar login
+                document.getElementById('login-screen').style.display = 'flex';
+                document.getElementById('app-screen').style.display = 'none';
+            }
+        });
+
+        // 2. Función de Login
+        function handleLogin() {
+            const email = document.getElementById('loginEmail').value;
+            const pass = document.getElementById('loginPass').value;
+
+            // Validación simple
+            if (!email || !pass) {
+                alert('Por favor ingresa un correo y contraseña');
+                return;
+            }
+
+            // Simular objeto de usuario
+            const fakeUser = {
+                name: email.split('@')[0] || 'Estudiante',
+                email: email,
+                token: 'fake-jwt-token-' + Date.now()
+            };
+
+            // Guardar en Local Storage
+            localStorage.setItem('edu_user', JSON.stringify(fakeUser));
+
+            // Transición UI
+            showApp(fakeUser);
+        }
+
+        // 3. Función de Logout
+        function handleLogout() {
+            // Borrar de Local Storage
+            localStorage.removeItem('edu_user');
+
+            // Recargar para reiniciar estado limpio o cambiar vistas manualmente
+            location.reload();
+        }
+
+        // Helper para mostrar la app
+        function showApp(user) {
+            document.getElementById('userNameDisplay').textContent = user.name;
+
+            const loginScreen = document.getElementById('login-screen');
+            const appScreen = document.getElementById('app-screen');
+
+            // Animación de desvanecimiento
+            loginScreen.style.opacity = '0';
+            setTimeout(() => {
+                loginScreen.style.display = 'none';
+                appScreen.style.display = 'flex';
+                // Pequeño delay para permitir que el display flex renderice antes de la opacidad
+                setTimeout(() => {
+                    appScreen.style.opacity = '1';
+                    // Inicializar servicios
+                    checkHealth();
+                }, 50);
+            }, 300);
+        }
+
+
+        // --- NAVEGACIÓN Y LÓGICA EXISTENTE ---
+        function switchView(viewName, navElement) {
+            document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+            document.getElementById(`view-${viewName}`).classList.add('active');
+
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            if (navElement) navElement.classList.add('active');
+
+            if (viewName === 'library') listDocuments();
+        }
+
+        // --- FUNCIONES API ---
+        async function checkHealth() {
+            const dot = document.getElementById('globalStatus');
+            try {
+                const res = await fetch(`${API_URL}/health`);
+                const result = await res.json();
+
+                if (result.success && result.data) {
+                    const services = result.data.services;
+                    updateChip('st-ingestion', services.ingestion);
+                    updateChip('st-verification', services.verification);
+                    updateChip('st-classification', services.classification);
+                    updateChip('st-chat', services.chat);
+
+                    if (result.data.status === 'healthy' || result.data.status === 'operational') dot.classList.add('online');
+                    else dot.classList.remove('online');
+                } else {
+                    throw new Error(result.status || 'Error en health check');
+                }
+            } catch (e) {
+                dot.classList.remove('online');
+                document.querySelectorAll('.status-chip').forEach(el => el.className = 'status-chip err');
+                console.error("Health check error:", e);
+            }
+        }
+
+        function updateChip(id, status) {
+            const el = document.getElementById(id);
+            el.className = 'status-chip ' + (status === 'operational' ? 'ok' : 'err');
+        }
+
+        function handleFile(input) {
+            if (input.files.length) {
+                document.getElementById('fileName').innerHTML = `<span style="color:var(--primary)">${input.files[0].name}</span>`;
+            }
+        }
+
+        async function uploadDocument() {
+            const input = document.getElementById('fileInput');
+            if (!input.files.length) return alert('Selecciona un archivo');
+            const box = showBox('uploadResult', 'Subiendo...');
+            const fd = new FormData();
+            fd.append('file', input.files[0]);
+            fd.append('auto_classify', document.getElementById('autoClassify').checked);
+            fd.append('user_id', JSON.parse(localStorage.getItem('edu_user')).name);
+
+            try {
+                const res = await fetch(`${API_URL}/documents/upload`, { method: 'POST', body: fd });
+                const result = await res.json();
+
+                if (result.success) {
+                    const data = result.data;
+                    box.innerHTML = `<div style="color:#48bb78"><i class="ri-check-double-line"></i> ${result.status}<br>ID: ${data.document_id}</div>`;
+                    currentDocId = data.document_id;
+                } else {
+                    // Manejo de errores específicos
+                    let errorMsg = result.data?.error || result.status || 'Error desconocido';
+                    if (result.data?.error_type === 'duplicate_document') {
+                        errorMsg = `Documento duplicado (Hash: ${result.data.document_hash?.substring(0, 8)}...)`;
+                    }
+                    box.innerText = '❌ Error: ' + errorMsg;
+                }
+            } catch (e) { box.innerText = 'Error red: ' + e.message; }
+        }
+
+        async function listDocuments() {
+            const container = document.getElementById('docListContainer');
+            container.innerHTML = '<div style="text-align:center; padding:30px;"><i class="ri-loader-4-line" style="font-size:2rem; animation:spin 1s infinite linear; color:var(--primary)"></i></div>';
+            try {
+                const res = await fetch(`${API_URL}/documents`);
+                const result = await res.json();
+                container.innerHTML = '';
+
+                if (result.success && result.data && result.data.documents && result.data.documents.length) {
+                    result.data.documents.forEach(doc => {
+                        const div = document.createElement('div');
+                        div.className = 'doc-item';
+                        let iconClass = doc.filename.endsWith('.pdf') ? 'ri-file-pdf-line' : 'ri-file-text-line';
+                        div.innerHTML = `
+                            <div class="doc-icon"><i class="${iconClass}"></i></div>
+                            <div class="doc-info"><div class="doc-title">${doc.filename}</div><div class="doc-meta"><i class="ri-fingerprint-line"></i> ${doc.document_id.substring(0, 8)}...</div></div>
+                            <i class="ri-arrow-right-s-line" style="color:var(--border)"></i>`;
+                        div.onclick = () => {
+                            currentDocId = doc.document_id;
+                            document.getElementById('classifyId').value = doc.document_id;
+                            alert(`Seleccionado: ${doc.filename}`);
+                        };
+                        container.appendChild(div);
+                    });
+                } else {
+                    container.innerHTML = '<div style="text-align:center; padding:20px; color:#999;"><i class="ri-inbox-line" style="font-size:2rem; display:block; margin-bottom:10px;"></i>Sin documentos</div>';
+                }
+            } catch (e) { container.innerHTML = `<div style="text-align:center; color:var(--error)">Error: ${e.message}</div>`; }
+        }
+
+        async function classifyDoc() {
+            const id = document.getElementById('classifyId').value;
+            if (!id) return alert('Falta ID');
+            postData(`/documents/${id}/classify`, {}, 'classifyResult');
+        }
+
+        // Variables para mantener estado de la última query
+        let lastChatQuery = null;
+        let lastChatTopK = null;
+
+        async function sendChat() {
+            const q = document.getElementById('chatQuery').value;
+            if (!q) return alert('Escribe algo');
+
+            // Guardar estado para posible retry
+            lastChatQuery = q;
+            lastChatTopK = parseInt(document.getElementById('topK').value);
+
+            const box = showBox('chatResult', 'Pensando...');
+            hideWebSearchPrompt(); // Ocultar prompt anterior si existe
+
+            try {
+                const res = await fetch(`${API_URL}/chat/query`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        session_id: 'mob-' + JSON.parse(localStorage.getItem('edu_user')).name,
+                        query: q,
+                        top_k: lastChatTopK,
+                        auto_web_search: document.getElementById('webSearchEnabled').checked
+                    })
+                });
+                const result = await res.json();
+
+                if (result.success) {
+                    const data = result.data;
+                    // Mostrar respuesta
+                    let html = `<div style="color: var(--text-main); margin-bottom: 15px;"><strong>Respuesta:</strong><br>${data.response}</div>`;
+                    if (data.confidence !== null && data.confidence !== undefined) {
+                        html += `<div style="color: var(--success); font-size: 0.9rem;"><strong>Confianza:</strong> ${(data.confidence * 100).toFixed(1)}%</div>`;
+                    }
+                    if (data.sources && data.sources.length) {
+                        html += `<div style="color: var(--text-muted); font-size: 0.9rem; margin-top: 10px;"><strong>Fuentes:</strong> ${data.sources.length} documento(s)</div>`;
+                    }
+                    box.innerHTML = html;
+
+                    // Verificar si se necesita mostrar prompt de web search
+                    if (data.web_search_available && data.web_search_needed && !document.getElementById('webSearchEnabled').checked) {
+                        showWebSearchPrompt(data.web_search_message);
+                    }
+                } else {
+                    box.innerText = 'Error: ' + (result.data?.error || result.status);
+                }
+            } catch (e) { box.innerText = 'Error red: ' + e.message; }
+        }
+
+        function showWebSearchPrompt(message) {
+            const prompt = document.getElementById('webSearchPrompt');
+            if (message) {
+                document.getElementById('webSearchMessage').textContent = message;
+            }
+            prompt.style.display = 'block';
+        }
+
+        function hideWebSearchPrompt() {
+            document.getElementById('webSearchPrompt').style.display = 'none';
+        }
+
+        async function enableWebSearchAndRetry() {
+            if (!lastChatQuery) return;
+
+            hideWebSearchPrompt();
+            const box = showBox('chatResult', 'Buscando en la web...');
+
+            try {
+                const res = await fetch(`${API_URL}/chat/query`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        session_id: 'mob-' + JSON.parse(localStorage.getItem('edu_user')).name,
+                        query: lastChatQuery,
+                        top_k: lastChatTopK,
+                        auto_web_search: true  // AHORA SÍ habilitamos web search
+                    })
+                });
+                const result = await res.json();
+
+                if (result.success) {
+                    const data = result.data;
+                    let html = `<div style="color: var(--text-main); margin-bottom: 15px;"><strong>Respuesta (con Web Search):</strong><br>${data.response}</div>`;
+                    if (data.confidence !== null && data.confidence !== undefined) {
+                        html += `<div style="color: var(--success); font-size: 0.9rem;"><strong>Confianza:</strong> ${(data.confidence * 100).toFixed(1)}%</div>`;
+                    }
+                    if (data.sources && data.sources.length) {
+                        html += `<div style="color: var(--text-muted); font-size: 0.9rem; margin-top: 10px;"><strong>Fuentes encontradas:</strong> ${data.sources.length} documento(s)`;
+                        data.sources.slice(0, 3).forEach((src, i) => {
+                            const filename = src.metadata?.filename || 'Documento';
+                            const similarity = src.similarity ? ` (${(src.similarity * 100).toFixed(0)}%)` : '';
+                            html += `<br>  [${i + 1}] ${filename}${similarity}`;
+                        });
+                        html += '</div>';
+                    }
+                    box.innerHTML = html;
+                } else {
+                    box.innerText = 'Error en web search: ' + (result.data?.error || result.status);
+                }
+            } catch (e) { box.innerText = 'Error red: ' + e.message; }
+        }
+
+        async function generateMaterial() {
+            const topic = document.getElementById('genTopic').value;
+            if (!topic) return alert('Falta tema');
+            const type = document.getElementById('genType').value;
+            const endpoint = type === 'study_guide' ? 'study-guide' : 'lesson-plan';
+            const box = showBox('genResult', 'Generando material...');
+            try {
+                const res = await fetch(`${API_URL}/generation/${endpoint}`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ topic, level: document.getElementById('genLevel').value })
+                });
+
+                // Generation service might return raw file or json depending on implementation
+                // But our core_ia wrapper might wrap it.
+                // Let's assume for now it returns JSON with download_url or direct file
+
+                const contentType = res.headers.get("content-type");
+                if (contentType && contentType.indexOf("application/json") !== -1) {
+                    const result = await res.json();
+                    if (result.success) {
+                        const data = result.data;
+                        let link = data.download_url ? `<br><br><a href="${API_URL}${data.download_url}" class="btn btn-sm" style="text-decoration:none; background:var(--success)"><i class="ri-download-line"></i> Descargar</a>` : '';
+                        box.innerHTML = `✅ Terminado.${link}`;
+                    } else {
+                        box.innerText = 'Error: ' + (result.data?.error || result.status);
+                    }
+                } else {
+                    // It's a file download directly
+                    const blob = await res.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `material_${type}.pdf`;
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    box.innerHTML = `✅ Descarga iniciada`;
+                }
+            } catch (e) { box.innerText = e.message; }
+        }
+
+        async function enrichSearch() {
+            const q = document.getElementById('searchQuery').value;
+            if (!q) return alert('Escribe tema');
+            postData('/enrichment/search', { query: q }, 'enrichResult');
+        }
+
+        async function postData(endpoint, body, resId) {
+            const box = showBox(resId, 'Procesando...');
+            try {
+                const res = await fetch(API_URL + endpoint, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+                });
+                const result = await res.json();
+
+                if (result.success) {
+                    box.innerText = JSON.stringify(result.data, null, 2);
+                } else {
+                    box.innerText = 'Error: ' + (result.data?.error || result.status);
+                }
+            } catch (e) { box.innerText = 'Error: ' + e.message; }
+        }
+
+        function showBox(id, msg) {
+            const el = document.getElementById(id);
+            el.classList.add('show');
+            el.innerHTML = msg;
+            return el;
+        }
+    </script>
+</body>
+
+</html>
